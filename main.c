@@ -10,6 +10,7 @@ static void flush_line(void){
 	int c;
 	while((c=getchar())!='\n' && c!=EOF);
 }
+//Initializing or loading database
 static int32_t initialize_database(Pager *pager,int32_t *student_count){
 	unsigned char *header=get_page(pager,0);
 	if(header==NULL)
@@ -52,11 +53,51 @@ static int32_t initialize_database(Pager *pager,int32_t *student_count){
 	printf("Database Located.\n");
 	return LOAD_OK;
 }
+//Find an active student by ID
+static int32_t find_student(Pager *pager,int32_t student_count,int32_t id){
+	for(int32_t i=0;i<student_count;i++){
+		uint32_t page_num=1+(uint32_t)i/ROWS_PER_PAGE;
+		uint32_t row_num=(uint32_t)i % ROWS_PER_PAGE;
+		unsigned char *page=get_page(pager,page_num);
+		if(page==NULL)
+			return FIND_ERROR;
+		Student s;
+		memcpy(&c,page+(size_t)row_num*RECORD_SIZE,sizeof(Student));
+		if(s.is_deleted==0 && s.id==id)
+			return i;	
+	}
+	return FILE_NOT_FOUND;
+}
+/*Find First deleted slot to reuse.
+If none exists,return student_count.
+Returns FIND_ERROR on a read failure.*/
+static int32_t find_free_slot(Pager *pager,int32_t student_count){
+	for(int32_t i=0;i<student_count;i++){
+		uint32_t page_num=1+(uint32_t)i/ROWS_PER_PAGE;
+		uint32_t row_num=(uint32_t)i % ROWS_PER_PAGE;
+		unsigned char *page=get_page(pager,page_num);
+		if(page==NULL)
+			return FIND_ERROR;
+		Student s;
+		memcpy(&c,page+(size_t)row_num*RECORD_SIZE,sizeof(Student));
+		if(s.is_deleted)
+			return i;
+	}
+	return student_count;
+}
+
+//Insert
 static void insert_student(Pager *pager,int32_t *student_count){
-	if(*student_count>=MAX_STUDENTS){
-		printf("Table is full.\n");
+	int32_t slot=find_free_slot(pager,*student_count);
+	if(slot==FIND_ERROR){
+		printf("Error Reading Database.\n");
 		return;
 	}
+	if(slot>=MAX_STUDENTS){
+		printf("Table is Full.\n");
+		return;
+	}
+	
 	Student s={0};
 	printf("Enter Id:");
 	if(scanf("%" SCNd32,&s.id)!=1){
@@ -64,8 +105,21 @@ static void insert_student(Pager *pager,int32_t *student_count){
 		flush_line();
 		return;
 	}
+	
+	int32_t existing=find_student(pager,*student_count,s.id);
+	
+	if(existing==FIND_ERROR){
+		printf("Error Reading Database.\n");
+		flush_line();
+		return;
+	}
+	if(existing!=FIND_NOT_FOUND){
+		printf("Student ID already Exists.\n");
+		flush_line();
+		return;
+	}
 	printf("Enter Name:");
-	if(scanf("%51s",s.name)!=1){
+	if(scanf("%50s",s.name)!=1){
 		printf("Invalid Name.\n");
 		flush_line();
 		return;
@@ -98,16 +152,16 @@ static void insert_student(Pager *pager,int32_t *student_count){
 	}
 	memcpy(page+(size_t)row_num*RECORD_SIZE,&s,sizeof(Student));
 	pager_mark_dirty(pager,page_num);
-	(*student_count)++;
-	memcpy(header+COUNT_OFFSET,student_count,sizeof(*student_count));
-	pager_mark_dirty(pager,0);
+	if(slot==*student_count){
+		(*student_count)++;
+		memcpy(header+COUNT_OFFSET,student_count,sizeof(*student_count));
+		pager_mark_dirty(pager,0);
+	}
 	printf("Student Inserted.\n");
 }
+//Select
 static void select_student(Pager *pager,int32_t student_count){
-	if(student_count==0){
-		printf("Table Empty.\n");
-		return;
-	}
+	int32_t active_count=0;
 	for(int32_t i=0;i<student_count;i++){
 		uint32_t page_num=1+(uint32_t)i/ROWS_PER_PAGE;
 		uint32_t row_num=(uint32_t)i%ROWS_PER_PAGE;
@@ -118,8 +172,101 @@ static void select_student(Pager *pager,int32_t student_count){
 		}
 		Student s;
 		memcpy(&s,page+(size_t)row_num*RECORD_SIZE,sizeof(Student));
+		if(s.is_deleted)
+			continue;
 		printf("ID:%"PRId32" |Name:%s |Age:%" PRId32" |Marks:%.2f\n",s.id,s.name,s.age,s.marks);
+		active_count++;
 	}
+	if(active_count==0)
+		printf("Table Empty.\n");
+}
+//Update --Continue from here
+static void update_student(Pager *pager,int32_t student_count){
+	int32_t id;
+	printf("Enter Student Id:");
+	if(scanf("%" SCNd32,&id)!=1){
+		printf("Invalid Id.\n");
+		flush_line();
+		return;
+	}
+	int32_t index=find_student(pager,student_count,id);
+	if(index==FIND_ERROR){
+		printf("Error Reading Database.\n");
+		flush_line();
+		return;
+	}
+	if(index==FIND_NOT_FOUND){
+		printf("Student Not found.\n");
+		flush_line();
+		return;
+	}
+	uint32_t page_num=1+(uint32_t)index/ROWS_PER_PAGE;
+	uint32_t row_num=(uint32_t)index%ROWS_PER_PAGE;
+	unsigned char *page=get_page(pager,page_num);
+	if(page==NULL){
+		printf("Error Accessing Database Page.\n");
+		flush_line();
+		return;
+	}
+	size_t offset=(size_t)row_num*RECORD_SIZE;
+	Student s;
+	memcpy(&s,page+offset,sizeof(Student));
+	printf("Enter New Name:");
+	if(scanf("%50s",s.name)!=1){
+		printf("Invalid Name.\n");
+		flush_line();
+		return;
+	}
+	printf("Enter New Age:");
+	if(scanf("%" SCNd32,&s.age)!=1){
+		printf("Invalid Age.\n");
+		flush_line();
+		return;
+	}
+	printf("Enter New Marks:");
+	if(scanf("%f",&s.marks)!=1){
+		printf("Invalid Marks.\n");
+		flush_line();
+		return;
+	}
+	flush_line();
+	memcpy(page+offset,&s,sizeof(Student));
+	pager_mark_dirty(pager,page_num);
+	printf("Student Updated.\n");
+}
+//Delete
+static void delete_student(Pager *pager,int32_t student_count){
+	int32_t id;
+	printf("Enter student ID:");
+	if(scanf("%" SCNd32,&id)!=1){
+		printf("Invalid Id.\n");
+		flush_line();
+		return;
+	}
+	flush_line();
+	int32_t index=find_student(pager,student_count,id);
+	if(index==FIND_ERROR){
+		printf("Error Reading Database.\n");
+		return;
+	}
+	if(index==FIND_NOT_FOUND){
+		printf("Student Not found.\n");
+		return;
+	}
+	uint32_t page_num=1+(uint32_t)index/ROWS_PER_PAGE;
+	uint32_t row_num=(uint32_t)index%ROWS_PER_PAGE;
+	unsigned char *page=get_page(pager,page_num);
+	if(page==NULL){
+		printf("Error Accessing Database Page.\n");
+		return;
+	}
+	size_t offset=(size_t)row_num*RECORD_SIZE;
+	Student s;
+	memcpy(&s,page+offset,sizeof(Student));
+	s.is_deleted=1;
+	memcpy(page+offset,&s,sizeof(Student));
+	pager_mark_dirty(pager,page_num);
+	printf("Student Deleted.\n"); 
 }
 int main(void){
 	char command[20];
@@ -143,6 +290,12 @@ int main(void){
 		}
 		else if(strcmp(command,"select")==0){
 			select_student(pager,student_count);
+		}
+		else if(strcmp(command,"update")==0){
+			update_student(pager,student_count);
+		}
+		else if(strcmp(command,"delete")==0){
+			delete_student(pager,student_count);
 		}
 		else if(strcmp(command,"exit")==0){
 			break;
