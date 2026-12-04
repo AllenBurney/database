@@ -40,7 +40,9 @@ Pager *pager_open(const char *filename){
 		fclose(fp);
 		return NULL;
 	}
+	
 	long file_length=ftell(fp);
+	
 	if(file_length<0){
 		perror("Error checking database file");
 		fclose(fp);
@@ -51,14 +53,18 @@ Pager *pager_open(const char *filename){
 		fclose(fp);
 		return NULL;
 	}
+	
 	Pager *pager=calloc(1,sizeof(Pager));
+	
 	if(pager==NULL){
 		printf("Memory Allocation Failed.\n");
 		fclose(fp);
 		return NULL;
 	}
+	
 	pager->fp=fp;
 	pager->file_length=file_length;
+	
 	if(file_length==0){
 		pager->num_pages=1;
 		pager->pages[0]=calloc(1,PAGE_SIZE);
@@ -135,10 +141,12 @@ int32_t pager_close(Pager *pager){
 	if(pager==NULL)
 		return 0;
 	int32_t success=1;
+	//Flush data pages first
 	for(uint32_t i=1;i<pager->num_pages;i++){
 		if(!pager_flush(pager,i))
 			success=0;
 	}
+	//Flush Header page last
 	if(!pager_flush(pager,0))
 		success=0;
 	for(uint32_t i=0;i<MAX_PAGES;i++)
