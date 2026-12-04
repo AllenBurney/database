@@ -62,11 +62,11 @@ static int32_t find_student(Pager *pager,int32_t student_count,int32_t id){
 		if(page==NULL)
 			return FIND_ERROR;
 		Student s;
-		memcpy(&c,page+(size_t)row_num*RECORD_SIZE,sizeof(Student));
+		memcpy(&s,page+(size_t)row_num*RECORD_SIZE,sizeof(Student));
 		if(s.is_deleted==0 && s.id==id)
 			return i;	
 	}
-	return FILE_NOT_FOUND;
+	return FIND_NOT_FOUND;
 }
 /*Find First deleted slot to reuse.
 If none exists,return student_count.
@@ -79,7 +79,7 @@ static int32_t find_free_slot(Pager *pager,int32_t student_count){
 		if(page==NULL)
 			return FIND_ERROR;
 		Student s;
-		memcpy(&c,page+(size_t)row_num*RECORD_SIZE,sizeof(Student));
+		memcpy(&s,page+(size_t)row_num*RECORD_SIZE,sizeof(Student));
 		if(s.is_deleted)
 			return i;
 	}
@@ -137,8 +137,8 @@ static void insert_student(Pager *pager,int32_t *student_count){
 		return;
 	}
 	flush_line();
-	uint32_t page_num=1+(uint32_t)(*student_count)/ROWS_PER_PAGE;
-	uint32_t row_num=(uint32_t)(*student_count)%ROWS_PER_PAGE;
+	uint32_t page_num=1+(uint32_t)slot/ROWS_PER_PAGE;
+	uint32_t row_num=(uint32_t)slot%ROWS_PER_PAGE;
 	//Getting both pages before changing anything
 	unsigned char *header=get_page(pager,0);
 	if(header==NULL){
@@ -180,7 +180,7 @@ static void select_student(Pager *pager,int32_t student_count){
 	if(active_count==0)
 		printf("Table Empty.\n");
 }
-//Update --Continue from here
+//Update
 static void update_student(Pager *pager,int32_t student_count){
 	int32_t id;
 	printf("Enter Student Id:");
