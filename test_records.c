@@ -31,7 +31,7 @@ int main(void){
 	pager_mark_dirty(pager,0);
 	
 	Student students[2]={
-		{1,21,87.0f,0,"Rahul"}
+		{1,21,87.0f,0,"Rahul"},
 		{2,23,78.0f,0,"Rakesh"}
 	};
 	
