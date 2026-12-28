@@ -25,7 +25,7 @@ int main(void){
 	
 	CHECK(pager_flush(pager,1),"Writing page to Disk");
 	CHECK(pager_flush(pager,1),"Flushing a clean page succeeds");
-	CHECK(pager_close(pager,1),"Closing Pager");
+	CHECK(pager_close(pager),"Closing Pager");
 	
 	pager=pager_open(TEST_FILE);
 	CHECK(pager!=NULL,"Reopening existing database");
