@@ -39,7 +39,7 @@ int main(void){
 	
 	CHECK(pager_close(pager),"Closing database after insertion");
 	pager=pager_open(TEST_FILE);
-	CHECL(pager!=NULL,"Reopening database");
+	CHECK(pager!=NULL,"Reopening database");
 	header=get_page(pager,0);
 	CHECK(header!=NULL,"Reading database haeder");
 	
@@ -50,7 +50,7 @@ int main(void){
 	
 	CHECK(memcmp(header,MAGIC,4)==0,"Checking Magic number");
 	CHECK(stored_version==VERSION,"Checking database version");
-	CHECK(stored_count=1,"Checking stored record count");
+	CHECK(stored_count==1,"Checking stored record count");
 	
 	page=get_page(pager,1);
 	CHECK(page!=NULL,"Reading stored Record");
