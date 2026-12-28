@@ -5,7 +5,7 @@
 #include "database.h"
 #include "pager.h"
 #define TEST_FILE "test_persistence.dat"
-#define CHECK(condition,message) \ 
+#define CHECK(condition,message) \
 	do { \
 		if(!(condition)){\
 			printf("Failed:%s\n",message);\
